@@ -25,6 +25,9 @@ nav button.on{color:var(--g);font-weight:600}
 #badge:empty{display:none}
 .search{width:100%;padding:13px 14px;font-size:17px;border:1px solid var(--line);border-radius:12px;background:#fff;outline:none}
 .search:focus{border-color:var(--g)}
+.sbox{display:flex;gap:8px;align-items:center}
+.sbox .search{flex:1}
+.sback{flex:none;border:0;background:var(--g);color:#fff;border-radius:12px;padding:13px 14px;font-size:15px;font-weight:600}
 .info{color:var(--mut);font-size:14px;margin:10px 4px}
 details{background:#fff;border-radius:12px;margin:8px 0;border:1px solid var(--line);overflow:hidden}
 summary{padding:13px 14px;font-weight:600;list-style:none;display:flex;align-items:center;gap:8px}
@@ -166,7 +169,7 @@ function render(){
 }
 
 function rMontar(){
-  return `<input class="search" id="q" type="search" placeholder="🔎 Buscar ou adicionar item..." value="${esc(q)}" autocomplete="off">
+  return `<div class="sbox"><input class="search" id="q" type="text" placeholder="🔎 Buscar ou adicionar item..." value="${esc(q)}" autocomplete="off"><button class="sback" id="sback" data-act="clearQ" style="${q?"":"display:none"}">← Voltar</button></div>
   <div class="info" id="cnt"></div><div id="res">${rRes()}</div>`;
 }
 function rRes(){
@@ -240,7 +243,7 @@ function rMais(){
    <button class="btn sec" data-act="catAdd">＋ Nova categoria</button>
   <h2>Backup</h2><div class="muted" style="margin:4px">Os dados ficam só neste celular. Guarde uma cópia de vez em quando (ex: mande para você no WhatsApp).</div>
   <div class="btns"><button class="btn sec" data-act="backup">Copiar backup</button><button class="btn sec" data-act="restore">Restaurar</button></div>
-  <div class="muted" style="text-align:center;margin:20px 0">Lista de Mercado v1.1 · ${S.master.length} itens na lista mestre</div>`;
+  <div class="muted" style="text-align:center;margin:20px 0">Lista de Mercado v1.2 · ${S.master.length} itens na lista mestre</div>`;
   return h;
 }
 
@@ -275,13 +278,14 @@ function addToList(it){S.current.items.push({mid:it.id,name:it.name,cat:it.cat,q
 
 const A={
   editMode(){editMode=!editMode;render()},
+  clearQ(){q="";render();scrollTo(0,0)},
   chip(el){
     const it=S.master.find(x=>x.id===el.dataset.id);if(!it)return;
     if(editMode){pickedCat=it.cat;openModal(`<h3>Editar item</h3><input class="f" id="en" value="${esc(it.name)}"><div class="muted">Categoria:</div>${catPicker(it.cat)}
       <button class="btn" data-act="mEditSave" data-id="${it.id}">Salvar</button><button class="btn red" data-act="mDel" data-id="${it.id}">Excluir da lista mestre</button>`);return}
     const ex=inList(it.id);
     if(ex){const pos=S.current.items.indexOf(ex);S.current.items.splice(pos,1);save();refreshMontar();toast(`Removido: ${it.name}`,()=>{S.current.items.splice(pos,0,ex);save();refreshMontar()})}
-    else{addToList(it);save();refreshMontar()}
+    else{addToList(it);save();if(q.trim()){q="";render();toast(`Adicionado: ${it.name}`)}else refreshMontar()}
   },
   addNew(){pickedCat=null;openModal(`<h3>Novo item</h3><input class="f" id="en" value="${esc(q.trim())}"><div class="muted">Em qual categoria?</div>${catPicker(null)}
     <button class="btn" data-act="saveNew">Adicionar à lista</button><div class="muted">Ele também fica salvo na lista mestre para as próximas vezes.</div>`)},
@@ -316,7 +320,7 @@ const A={
     let i=inList(el.dataset.id);
     if(!i){const m=S.master.find(x=>x.id===el.dataset.id);if(!m)return;addToList(m);i=inList(m.id)}
     i.qty=$("#eq").value.trim();i.note=$("#eo").value.trim();save();closeModal();
-    if(tab==="montar"&&!view)refreshMontar();else render();
+    if(tab==="montar"&&!view){if(q.trim()){q="";render()}else refreshMontar()}else render();
   },
   rmFromModal(el){closeModal();A.chip(el)},
   rm(el){
@@ -438,7 +442,7 @@ document.addEventListener("pointermove",e=>{if(Math.abs(e.clientX-lpX)>10||Math.
 document.addEventListener("contextmenu",e=>{if(e.target.closest(".chip"))e.preventDefault()});
 document.addEventListener("click",e=>{if(lpFired&&e.target.closest(".chip")){lpFired=false;e.preventDefault();e.stopPropagation()}},true);
 document.addEventListener("input",e=>{
-  if(e.target.id==="q"){q=e.target.value;refreshMontar()}
+  if(e.target.id==="q"){q=e.target.value;refreshMontar();const b=$("#sback");if(b)b.style.display=q?"":"none"}
   if(e.target.id==="nm"){S.name=e.target.value.trim();save()}
 });
 document.addEventListener("toggle",e=>{
