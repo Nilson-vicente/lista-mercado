@@ -39,6 +39,13 @@ details[open] summary::after{transform:rotate(-90deg)}
 .chip{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;border:1px solid var(--line);background:#fafafa;border-radius:20px;padding:9px 13px;font-size:15px;color:var(--tx)}
 .chip.sel{background:var(--g);border-color:var(--g);color:#fff}
 .chip.sel::before{content:"✓ "}
+.chip .phi{font-size:10px;font-weight:700;color:var(--g);margin-left:4px;vertical-align:super}
+.chip.sel .phi{color:#c8e6c9}
+.pbtn.last{font-size:12px;color:#8a8a8a}
+.ph{background:#f7f7f7;border-radius:10px;padding:8px 12px;margin:8px 0;font-size:14px}
+.ph div{display:flex;justify-content:space-between;padding:3px 0}
+.ph b{color:var(--tx)}
+.up{color:var(--red);font-weight:700}.down{color:var(--g);font-weight:700}
 .chip .qt{background:rgba(255,255,255,.25);border-radius:10px;padding:1px 7px;margin-left:6px;font-size:13px;font-weight:700}
 .chip.ed{border-style:dashed}
 .addnew{width:100%;margin-top:10px;padding:14px;border:2px dashed var(--g);background:var(--g2);color:var(--g);border-radius:12px;font-size:16px;font-weight:600}
@@ -143,6 +150,31 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 // pede ao navegador para não apagar os dados
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 
+/* ================= HISTÓRICO DE PREÇOS ================= */
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const mOf=mid=>S.master.find(x=>x.id===mid);
+function recordPrice(mid,v,day){
+  const m=mOf(mid);if(!m)return;day=day||today();
+  m.ph=(m.ph||[]).filter(e=>e.d!==day);
+  if(v)m.ph.unshift({v,d:day});
+  m.ph.sort((a,b)=>b.d.localeCompare(a.d));m.ph=m.ph.slice(0,3);
+}
+function relDay(d){const [y,mo,da]=d.split("-").map(Number);const n=Math.round((new Date(today()+"T12:00")-new Date(y,mo-1,da,12))/864e5);return n<=0?"hoje":n===1?"ontem":`há ${n} dias`}
+function fmtDay(d){const [y,mo,da]=d.split("-").map(Number);return new Date(y,mo-1,da).toLocaleDateString("pt-BR",{day:"2-digit",month:"short",year:y!==new Date().getFullYear()?"numeric":undefined}).replace(".","")}
+function lastPrev(mid){const m=mOf(mid);return m&&m.ph?m.ph.find(e=>e.d!==today()):null}
+function phHtml(mid){
+  const m=mOf(mid);if(!m||!m.ph||!m.ph.length)return "";
+  return `<div class="ph"><div class="muted" style="padding-bottom:4px">📈 Preços anteriores</div>${m.ph.map(e=>`<div><span>${fmtDay(e.d)} <span class="muted">(${relDay(e.d)})</span></span><b>${brl(e.v)}</b></div>`).join("")}</div>`;
+}
+function diffHtml(mid,v){
+  const p=lastPrev(mid);if(!p||!v)return "";
+  const d=v-p.v;if(Math.abs(d)<.005)return `<span class="muted">= mesmo preço de ${fmtDay(p.d)}</span>`;
+  const pc=Math.round(d/p.v*100);
+  return `<span class="${d>0?"up":"down"}">${d>0?"▲ +":"▼ "}${brl(d)} (${pc>0?"+":""}${pc}%)</span> <span class="muted">vs ${fmtDay(p.d)}</span>`;
+}
+// traz preços que já existiam nas listas para o histórico
+(function(){let ch=false;[S.current,...S.history].forEach(l=>l.items.forEach(i=>{if(i.price){const m=mOf(i.mid);const day=(i.doneAt?new Date(i.doneAt):new Date(l.created)).toISOString().slice(0,10);if(m&&!(m.ph||[]).some(e=>e.d===day)){recordPrice(i.mid,i.price,day);ch=true}}}));if(ch)save()})();
+
 /* ================= ESTADO DA TELA ================= */
 let tab="montar",q="",editMode=false,openCats=new Set(),view=null;
 const cat=id=>S.cats.find(c=>c.id===id)||S.cats.find(c=>c.id==="outr")||S.cats[S.cats.length-1];
@@ -175,7 +207,7 @@ function rMontar(){
 function rRes(){
   const n=S.current.items.length;
   setTimeout(()=>{const c=$("#cnt");if(c)c.textContent=editMode?"Modo edição: toque num item para renomear, mudar de categoria ou excluir.":(n?`${n} ${n>1?"itens":"item"} na lista · segure um item para pôr quantidade`:"Toque para adicionar · segure para escolher a quantidade")},0);
-  const chip=it=>{const li=inList(it.id);return `<button class="chip ${li?"sel":""} ${editMode?"ed":""}" data-act="chip" data-id="${it.id}">${esc(it.name)}${li&&li.qty?`<span class="qt">${esc(li.qty)}</span>`:""}</button>`};
+  const chip=it=>{const li=inList(it.id);return `<button class="chip ${li?"sel":""} ${editMode?"ed":""}" data-act="chip" data-id="${it.id}">${esc(it.name)}${it.ph&&it.ph.length?'<span class="phi">R$</span>':""}${li&&li.qty?`<span class="qt">${esc(li.qty)}</span>`:""}</button>`};
   if(q.trim()){
     const nq=norm(q);
     const found=S.master.filter(it=>norm(it.name).includes(nq));
@@ -219,7 +251,7 @@ function rMercado(){
   const tot=L.reduce((s,i)=>s+(i.price||0),0);
   const row=i=>`<div class="big ${i.done?"done":""}" data-act="check" data-id="${i.mid}"><div class="box">${i.done?"✓":""}</div>
     <div class="grow"><span class="nm">${esc(i.name)}</span>${itemSub(i)?`<small>${itemSub(i)}</small>`:""}</div>
-    <button class="pbtn ${i.price?"has":""}" data-act="price" data-id="${i.mid}">${i.price?brl(i.price):"R$"}</button></div>`;
+    <button class="pbtn ${i.price?"has":lastPrev(i.mid)?"last":""}" data-act="price" data-id="${i.mid}">${i.price?brl(i.price):lastPrev(i.mid)?"últ. "+brl(lastPrev(i.mid).v):"R$"}</button></div>`;
   let h=`<div class="prog"><b>${done.length}/${L.length}</b><div class="bar"><i style="width:${Math.round(done.length/L.length*100)}%"></i></div>${tot?`<span class="total">${brl(tot)}</span>`:""}</div>`;
   if(!pend.length)h+=`<div class="empty" style="padding:24px"><b>🎉</b>Compra concluída!</div><button class="btn" data-act="newList">🔄 Começar nova lista</button>`;
   grouped(pend).forEach(g=>{h+=`<div class="card"><div class="ghead">${g.c.emo} ${esc(g.c.name)}</div>${g.items.map(row).join("")}</div>`});
@@ -243,7 +275,7 @@ function rMais(){
    <button class="btn sec" data-act="catAdd">＋ Nova categoria</button>
   <h2>Backup</h2><div class="muted" style="margin:4px">Os dados ficam só neste celular. Guarde uma cópia de vez em quando (ex: mande para você no WhatsApp).</div>
   <div class="btns"><button class="btn sec" data-act="backup">Copiar backup</button><button class="btn sec" data-act="restore">Restaurar</button></div>
-  <div class="muted" style="text-align:center;margin:20px 0">Lista de Mercado v1.2 · ${S.master.length} itens na lista mestre</div>`;
+  <div class="muted" style="text-align:center;margin:20px 0">Lista de Mercado v1.3 · ${S.master.length} itens na lista mestre</div>`;
   return h;
 }
 
@@ -312,7 +344,7 @@ const A={
     const qk=["2","3","4","6","12","1 kg","500 g","1 pacote","1 caixa"];
     openModal(`<h3>${esc(i.name)}</h3><div class="muted">Quantidade</div><input class="f" id="eq" value="${esc(i.qty)}" placeholder="Ex: 2, 1 kg, 1 pacote">
       <div class="quick">${qk.map(x=>`<button data-act="qk" data-v="${esc(x)}">${esc(x)}</button>`).join("")}</div>
-      <div class="muted">Observação</div><input class="f" id="eo" value="${esc(i.note)}" placeholder="Ex: marca Ypê, o maior">
+      <div class="muted">Observação</div><input class="f" id="eo" value="${esc(i.note)}" placeholder="Ex: marca Ypê, o maior">${phHtml(i.mid)}
       <button class="btn" data-act="editSave" data-id="${i.mid}">${i.isNew?"Adicionar à lista":"Salvar"}</button>${!i.isNew&&tab==="montar"?`<button class="btn red" data-act="rmFromModal" data-id="${i.mid}">Tirar da lista</button>`:""}`);
   },
   qk(el){$("#eq").value=el.dataset.v},
@@ -409,19 +441,22 @@ const A={
      <button class="btn" data-act="scan">📷 Ler etiqueta com a câmera</button>
      <div id="ocr" class="muted"></div><div class="cands" id="cands"></div>
      <div class="muted">ou digite:</div><input class="f" id="pv" inputmode="decimal" placeholder="0,00" value="${i.price?String(i.price.toFixed(2)).replace(".",","):""}" style="font-size:22px">
+     <div id="pdiff" style="margin:2px 4px 6px;min-height:20px">${diffHtml(i.mid,i.price)}</div>${phHtml(i.mid)}
      <div class="btns"><button class="btn" data-act="priceSave">Salvar</button>${i.price?`<button class="btn red" data-act="priceClear">Apagar</button>`:""}</div>`);
   },
   scan(){$("#cam").value="";$("#cam").click()},
-  pick(el){$("#pv").value=el.dataset.v},
+  pick(el){$("#pv").value=el.dataset.v;updDiff()},
   priceSave(){
     if(!priceItem)return;const v=parseFloat(($("#pv").value||"").replace(/\s/g,"").replace(",","."));
     priceItem.price=isFinite(v)&&v>0?Math.round(v*100)/100:null;
+    recordPrice(priceItem.mid,priceItem.price);
     if(priceItem.price&&!priceItem.done){priceItem.done=true;priceItem.doneAt=Date.now()}
     save();closeModal();render();
   },
-  priceClear(){if(priceItem){priceItem.price=null;save()}closeModal();render()}
+  priceClear(){if(priceItem){priceItem.price=null;recordPrice(priceItem.mid,null);save()}closeModal();render()}
 };
 let priceItem=null;
+function updDiff(){const el=$("#pdiff"),pv=$("#pv");if(!el||!pv||!priceItem)return;const v=parseFloat((pv.value||"").replace(/\s/g,"").replace(",","."));el.innerHTML=diffHtml(priceItem.mid,isFinite(v)&&v>0?v:0)}
 
 document.addEventListener("click",e=>{
   const t=e.target.closest("[data-tab]");
@@ -443,6 +478,7 @@ document.addEventListener("contextmenu",e=>{if(e.target.closest(".chip"))e.preve
 document.addEventListener("click",e=>{if(lpFired&&e.target.closest(".chip")){lpFired=false;e.preventDefault();e.stopPropagation()}},true);
 document.addEventListener("input",e=>{
   if(e.target.id==="q"){q=e.target.value;refreshMontar();const b=$("#sback");if(b)b.style.display=q?"":"none"}
+  if(e.target.id==="pv")updDiff();
   if(e.target.id==="nm"){S.name=e.target.value.trim();save()}
 });
 document.addEventListener("toggle",e=>{
@@ -515,7 +551,7 @@ $("#cam").addEventListener("change",async e=>{
     if(!cs.length){$("#ocr").textContent="Não encontrei um preço na foto. Tente mais perto da etiqueta ou digite abaixo.";return}
     $("#ocr").textContent=cs.length>1?"Toque no preço certo:":"Encontrei este preço (confira):";
     $("#cands").innerHTML=cs.map(o=>`<button data-act="pick" data-v="${o.v.toFixed(2).replace(".",",")}">${brl(o.v)}</button>`).join("");
-    $("#pv").value=cs[0].v.toFixed(2).replace(".",",");
+    $("#pv").value=cs[0].v.toFixed(2).replace(".",",");updDiff();
   }catch(err){if($("#ocr"))$("#ocr").textContent="Não consegui ler agora (sem internet?). Digite o preço abaixo."}
 });
 
